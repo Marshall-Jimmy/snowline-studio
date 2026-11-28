@@ -1,0 +1,16 @@
+node_modules/
+vendor/node_modules/
+
+# 同步服务器的运行时数据（每台机器各自保存，不入库）
+data/*.json
+data/*.ndjson
+data/*.tmp
+!data/.gitkeep
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+.idea/
+.vscode/

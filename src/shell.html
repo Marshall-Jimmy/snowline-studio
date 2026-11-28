@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0a0a0c">
+  <title>Snowline Studio · 关卡地图设计器</title>
+  <meta name="description" content="本地优先的关卡地图设计器：区域、平台、坡面、标记、路线一次画完，自带关卡体检、版本历史与字段级 CRDT 多人协作。整个应用打包成单个 HTML 文件。">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Snowline Studio · 关卡地图设计器">
+  <meta property="og:description" content="一个 HTML 文件就能用的关卡地图工作台：无限画布、关卡体检、版本历史、多人实时协作。">
+  <meta property="og:image" content="https://marshall-jimmy.github.io/snowline-studio/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230d0f15'/%3E%3Cpath d='M9 47 L26 19 L36.5 36.5 L43 27.5 L55 47 Z' fill='%235ac8fa'/%3E%3Cpath d='M26 19 L32.4 29.6 L27.4 26.6 L22.2 29.8 Z' fill='%23ffffff'/%3E%3Ccircle cx='47' cy='17' r='3.2' fill='%23ffffff' opacity='.85'/%3E%3C/svg%3E">
+  <!--__CSS__-->
+</head>
+<body data-theme="dark">
+  <div class="boot" id="boot" aria-hidden="true">
+    <div class="boot-mark" id="boot-mark"></div>
+    <div class="boot-name">Snowline<span>Studio</span></div>
+    <div class="boot-line"><i></i></div>
+  </div>
+
+  <div class="app" id="app" data-view="design">
+    <header class="titlebar" id="titlebar">
+      <div class="tb-left">
+        <button class="btn quiet icon-only mobile-only" id="left-toggle" data-tip="图层" aria-label="打开图层面板"><span data-icon="layers"></span></button>
+        <div class="brand-mark" id="brand-mark" aria-hidden="true"></div>
+        <div class="doc-meta">
+          <input class="doc-name" id="doc-name" value="未命名关卡" maxlength="72" spellcheck="false" aria-label="关卡名称">
+          <div class="doc-sub">
+            <span class="save-dot" id="save-dot"></span>
+            <span id="save-text">已保存</span>
+            <span class="dot-sep"></span>
+            <span class="sync-line" id="sync-text">仅本机</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="tb-center">
+        <div class="segmented" id="view-switch" role="tablist" aria-label="视图">
+          <span class="seg-pill" id="seg-pill" aria-hidden="true"></span>
+          <button class="seg is-active" data-view="design" role="tab" aria-selected="true">设计</button>
+          <button class="seg" data-view="review" role="tab" aria-selected="false">体检</button>
+          <button class="seg" data-view="present" role="tab" aria-selected="false">演示</button>
+        </div>
+      </div>
+
+      <div class="tb-right">
+        <button class="peers" id="peers" data-tip="协作成员与邀请" aria-label="协作成员"></button>
+        <div class="tb-sep"></div>
+        <button class="btn quiet icon-only mobile-only" id="right-toggle" data-tip="属性" aria-label="打开属性面板"><span data-icon="info"></span></button>
+        <button class="btn quiet icon-only" id="theme-btn" data-tip="外观：跟随系统" aria-label="切换外观"><span data-icon="sun"></span></button>
+        <button class="btn quiet icon-only" id="menu-btn" data-tip="菜单" aria-label="更多菜单"><span data-icon="more"></span></button>
+        <button class="btn primary share-btn" id="share-btn">分享</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="sidebar left" id="left-panel">
+        <div class="side-head">
+          <span class="side-title">图层</span>
+          <div class="side-tools">
+            <button class="mini icon-only" id="add-layer" data-tip="新建图层">+</button>
+            <button class="mini icon-only" id="collapse-left" data-tip="收起面板  ⌘\">‹</button>
+          </div>
+        </div>
+        <div class="search-field" id="search-field">
+          <span class="icon-slot" data-icon="search"></span>
+          <input id="search" placeholder="搜索元素、标记、路线" autocomplete="off" spellcheck="false" aria-label="搜索元素">
+          <button class="search-clear" id="search-clear" aria-label="清除搜索" hidden>×</button>
+        </div>
+        <div class="filter-chips" id="type-filter"></div>
+        <div class="layer-list" id="layer-list"></div>
+        <div class="side-foot" id="stats"></div>
+      </aside>
+
+      <section class="stage" id="stage">
+        <div class="stage-bg" aria-hidden="true"></div>
+        <canvas id="scene" tabindex="0" aria-label="关卡地图画布"></canvas>
+        <canvas class="ruler ruler-x" id="ruler-x" aria-hidden="true"></canvas>
+        <canvas class="ruler ruler-y" id="ruler-y" aria-hidden="true"></canvas>
+        <div class="ruler-corner" id="ruler-corner" aria-hidden="true"></div>
+
+        <div class="hud hud-top" id="hud-top">
+          <div class="crumb">
+            <span class="crumb-pill" id="crumb-layer"><i></i><span>地形</span></span>
+            <span class="crumb-sep">/</span>
+            <span class="crumb-muted" id="crumb-selected">未选择</span>
+          </div>
+          <div class="hud-actions">
+            <button class="icon-btn" id="undo-btn" data-tip="撤销  ⌘Z" aria-label="撤销" disabled><span data-icon="undo"></span></button>
+            <button class="icon-btn" id="redo-btn" data-tip="重做  ⇧⌘Z" aria-label="重做" disabled><span data-icon="redo"></span></button>
+            <span class="hud-sep"></span>
+            <button class="icon-btn" id="cmd-btn" data-tip="命令面板  ⌘K" aria-label="命令面板"><span data-icon="command"></span></button>
+          </div>
+        </div>
+
+        <div class="empty-state" id="empty-state" hidden>
+          <div class="empty-art" aria-hidden="true">
+            <svg viewBox="0 0 200 120" fill="none">
+              <path d="M10 92c26-30 44-45 62-45s24 16 42 16 26-26 46-26 30 20 30 20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".4"/>
+              <path d="M42 92l20-34 20 34M84 92l16-24 16 24" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" opacity=".7"/>
+              <circle cx="152" cy="38" r="9" stroke="currentColor" stroke-width="1.5" opacity=".7"/>
+              <path d="M152 47v45M136 92l16-18 16 18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".45"/>
+            </svg>
+          </div>
+          <h3>从一块空白高地开始</h3>
+          <p>拖出区域，铺上平台，再用路线把关键节点串起来。<br>按 <kbd>R</kbd> 画区域，或载入一张示例地图。</p>
+          <div class="empty-actions">
+            <button class="btn" id="load-example">载入示例关卡</button>
+            <button class="btn quiet" id="empty-shortcuts">查看快捷键</button>
+          </div>
+        </div>
+
+        <div class="tool-options" id="tool-options" hidden></div>
+
+        <div class="toolbar" id="toolbar" role="toolbar" aria-label="工具">
+          <button class="tool" data-tool="select" data-tip="选择  V"><span data-icon="cursor"></span></button>
+          <button class="tool" data-tool="pan" data-tip="平移  H"><span data-icon="hand"></span></button>
+          <span class="tool-sep"></span>
+          <button class="tool" data-tool="region" data-tip="区域  R"><span data-icon="region"></span></button>
+          <button class="tool" data-tool="platform" data-tip="平台  P"><span data-icon="platform"></span></button>
+          <button class="tool" data-tool="ramp" data-tip="坡面  S"><span data-icon="ramp"></span></button>
+          <button class="tool" data-tool="marker" data-tip="标记  M"><span data-icon="marker"></span></button>
+          <button class="tool" data-tool="route" data-tip="路线  L"><span data-icon="route"></span></button>
+          <button class="tool" data-tool="note" data-tip="便签  N"><span data-icon="note"></span></button>
+          <span class="tool-sep"></span>
+          <button class="tool" data-tool="comment" data-tip="评论  C"><span data-icon="comment"></span></button>
+          <button class="tool" data-tool="eyedropper" data-tip="取色  I"><span data-icon="eyedropper"></span></button>
+        </div>
+
+        <div class="statusbar" id="statusbar">
+          <span class="status-coords" id="status-coords">X —  Y —</span>
+          <span class="status-dot"></span>
+          <span id="status-sel">未选择</span>
+          <span class="status-spacer"></span>
+          <button class="status-btn" id="status-snap" data-tip="吸附开关">吸附 开</button>
+          <span class="status-hint"><kbd>⌘K</kbd> 命令</span>
+        </div>
+
+        <div class="zoom-cluster">
+          <div class="zoom-pill" role="group" aria-label="缩放">
+            <button class="icon-btn" id="zoom-out" aria-label="缩小" data-tip="缩小  ⌘−"><span data-icon="minus"></span></button>
+            <button class="zoom-value" id="zoom-level" data-tip="重置为 100%">100%</button>
+            <button class="icon-btn" id="zoom-in" aria-label="放大" data-tip="放大  ⌘+"><span data-icon="plus"></span></button>
+            <span class="pill-sep"></span>
+            <button class="icon-btn" id="zoom-fit" aria-label="适配全图" data-tip="适配全图  ⇧1"><span data-icon="fit"></span></button>
+          </div>
+        </div>
+
+        <div class="minimap-wrap" id="minimap-wrap">
+          <canvas id="minimap" width="188" height="124" aria-label="小地图"></canvas>
+          <div class="minimap-label"><span id="minimap-scale">全图</span></div>
+        </div>
+
+        <div class="present-hud" id="present-hud" hidden>
+          <div class="present-kicker">关卡预览</div>
+          <h1 id="present-title">未命名关卡</h1>
+          <p id="present-notes"></p>
+          <div class="present-legend" id="present-legend"></div>
+          <div class="present-exit">按 <kbd>Esc</kbd> 返回设计</div>
+        </div>
+
+        <div class="review-banner" id="review-banner" hidden>
+          <div class="review-score" id="review-score">98</div>
+          <div class="review-copy">
+            <strong id="review-title">关卡体检通过</strong>
+            <span id="review-desc">没有发现阻断性问题。</span>
+          </div>
+          <button class="btn quiet sm" id="review-close">退出体检</button>
+        </div>
+
+        <div class="drop-hint" id="drop-hint">松开以导入地图文件</div>
+      </section>
+
+      <aside class="sidebar right" id="inspector">
+        <div class="side-head">
+          <div class="inspector-heading">
+            <span class="side-title" id="inspector-title">地图属性</span>
+            <span class="side-sub" id="inspector-sub"></span>
+          </div>
+          <div class="side-tools">
+            <button class="mini icon-only" id="inspector-more" data-tip="更多操作">···</button>
+            <button class="mini icon-only" id="collapse-right" data-tip="收起面板">›</button>
+          </div>
+        </div>
+        <div class="inspector-scroll" id="inspector-body"></div>
+        <div class="inspector-foot" id="inspector-foot"></div>
+      </aside>
+    </main>
+  </div>
+
+  <div class="drawer-scrim" id="drawer-scrim" hidden></div>
+
+  <!-- floating collaboration panel -->
+  <section class="float-panel" id="collab-panel" aria-label="协作" hidden>
+    <header class="float-head">
+      <div class="float-tabs" role="tablist">
+        <button class="ftab is-active" data-tab="comments">评论 <span id="comment-count">0</span></button>
+        <button class="ftab" data-tab="activity">动态</button>
+        <button class="ftab" data-tab="people">成员 <span id="people-count">1</span></button>
+      </div>
+      <button class="icon-btn" id="collab-close" aria-label="关闭"><span data-icon="close"></span></button>
+    </header>
+    <div class="float-body" id="collab-body"></div>
+    <footer class="float-foot" id="collab-foot"></footer>
+  </section>
+
+  <div class="palette-layer" id="palette-layer" hidden>
+    <div class="palette" id="palette" role="dialog" aria-label="命令面板">
+      <div class="palette-input">
+        <span data-icon="command"></span>
+        <input id="palette-input" placeholder="搜索命令，或输入元素名称…" autocomplete="off" spellcheck="false">
+        <kbd>esc</kbd>
+      </div>
+      <div class="palette-list" id="palette-list"></div>
+      <div class="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> 选择</span><span><kbd>↵</kbd> 执行</span></div>
+    </div>
+  </div>
+
+  <div class="modal-layer" id="modal-root" hidden></div>
+  <div class="context-menu" id="context-menu" hidden></div>
+  <div class="tooltip" id="tooltip" hidden></div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <input type="file" id="file-input" accept=".json,application/json" hidden>
+  <div class="sr-only" id="live-region" aria-live="polite"></div>
+
+  <!--__JS__-->
+</body>
+</html>
